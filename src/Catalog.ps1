@@ -89,8 +89,8 @@ T -Id 'perf-shutdown' -Cat $P -Name 'Faster shutdown and hung-app handling' -Tag
   )
 
 T -Id 'perf-startupdelay' -Cat $P -Name 'Remove startup app delay' -Tags safe, max `
-  -Desc 'Windows delays startup apps by ~10s after sign-in. This starts them immediately.' `
-  -Reg @( Rg "$CV\Explorer\Serialize" 'StartupDelayInMSec' 0 )
+  -Desc 'Windows delays startup apps by about 10 seconds after sign-in and waits for the PC to go idle. This starts them immediately (idle wait from Win11Debloat 2026.12).' `
+  -Reg @( Rg "$CV\Explorer\Serialize" 'StartupDelayInMSec' 0; Rg "$CV\Explorer\Serialize" 'WaitForIdleState' 0 )
 
 T -Id 'perf-priosep' -Cat $P -Name 'Prioritize foreground apps' -Tags optin -Risk Advanced `
   -Desc 'Win32PrioritySeparation = 0x26: short, fixed quanta with a strong foreground boost. Not recommended on Windows 11: it changes scheduling for every process on the PC, not only games, and the Windows default already favours the foreground app.' `
@@ -329,10 +329,11 @@ T -Id 'priv-activity' -Cat $V -Name 'Disable activity history and timeline' -Tag
   )
 
 T -Id 'priv-adid' -Cat $V -Name 'Disable advertising ID and tailored ads' -Tags privacy, max `
-  -Desc 'Turns off the per-user advertising ID (also by policy) and tailored experiences based on diagnostic data.' `
+  -Desc 'Turns off the per-user advertising ID (also by policy) and tailored experiences based on diagnostic data. Websites can no longer read your language list to pick local content.' `
   -Reg @(
       Rg "$CV\AdvertisingInfo" 'Enabled' 0
       Rg "$POL\AdvertisingInfo" 'DisabledByGroupPolicy' 1
+      Rg 'HKCU:\Control Panel\International\User Profile' 'HttpAcceptLanguageOptOut' 1
       Rg "$CV\Privacy" 'TailoredExperiencesWithDiagnosticDataEnabled' 0
   )
 
@@ -545,9 +546,20 @@ T -Id 'ui-nohome' -Conflict 'Explorer opens to' -Cat $I -Name 'Hide Home and Gal
       Rg $EXA 'LaunchTo' 1
   )
 T -Id 'ui-classicmenu' -Cat $I -Name 'Classic right-click menu (Windows 11)' -Explorer -Risk Safe `
-  -Desc 'Brings back the full context menu without "Show more options".' `
-  -Apply { New-Item -Path 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' -Force -Value '' | Out-Null; $null } `
-  -Undo  { Remove-Item -Path 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' -Recurse -Force -ErrorAction SilentlyContinue } `
+  -Desc 'Brings back the full context menu without "Show more options". Newer Windows 11 builds also need a second registration (from WinUtil and Win11Debloat); it is added only if missing and removed on undo only if Optimaxer added it.' `
+  -Apply {
+      $newer = 'HKCU:\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32'
+      $madeNewer = -not (Test-Path -LiteralPath $newer)
+      New-Item -Path 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' -Force -Value '' | Out-Null
+      if ($madeNewer) { New-Item -Path $newer -Force -Value '' | Out-Null }
+      @{ MadeNewer = $madeNewer }
+  } `
+  -Undo  {
+      param($d)
+      Remove-Item -Path 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' -Recurse -Force -ErrorAction SilentlyContinue
+      # Records from before the newer registration carry no MadeNewer flag, so that key is left alone.
+      if ($d -and $d.MadeNewer) { Remove-Item -LiteralPath 'HKCU:\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32' -Recurse -Force -ErrorAction SilentlyContinue }
+  } `
   -Test  { Test-Path 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' }
 T -Id 'ui-dark' -Cat $I -Name 'Dark mode for apps and system' -Desc 'Dark theme for Windows and apps.' `
   -Reg @( Rg $PERS 'AppsUseLightTheme' 0; Rg $PERS 'SystemUsesLightTheme' 0 )

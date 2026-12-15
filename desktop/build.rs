@@ -21,11 +21,11 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set_icon(icon.to_str().expect("icon path is valid UTF-8"));
     res.set("ProductName", "Optimaxer");
-    res.set("FileDescription", "Orion Store + Optimaxer");
+    res.set("FileDescription", "Optimaxer");
     res.set("ProductVersion", &version);
     res.set("FileVersion", &version);
-    res.set("InternalName", "orion-store-desktop");
-    res.set("OriginalFilename", "orion-store-desktop.exe");
+    res.set("InternalName", "optimaxer-desktop");
+    res.set("OriginalFilename", "optimaxer-desktop.exe");
     if let Err(error) = res.compile() {
         panic!("failed to embed the Windows icon and version resource: {error}");
     }

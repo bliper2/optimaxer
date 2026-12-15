@@ -26,4 +26,4 @@ This check runs against the current embedded catalog and current hardware traits
 
 ## Local profiles
 
-Optimaxer stores up to 20 named profiles in `%LOCALAPPDATA%\OrionStore\profiles.json`, using a versioned wrapper around the same profile format. Corrupt or unsupported data is reported and preserved; saving is blocked until the file is recovered. Local profile data is separate from tweak undo records.
+Optimaxer stores up to 20 named profiles in `%LOCALAPPDATA%\OptimaxerDesktop\profiles.json`, using a versioned wrapper around the same profile format. Corrupt or unsupported data is reported and preserved; saving is blocked until the file is recovered. Local profile data is separate from tweak undo records.

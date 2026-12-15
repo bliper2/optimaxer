@@ -271,7 +271,7 @@
     {
         "id":  "perf-startupdelay",
         "name":  "Remove startup app delay",
-        "desc":  "Windows delays startup apps by ~10s after sign-in. This starts them immediately.",
+        "desc":  "Windows delays startup apps by about 10 seconds after sign-in and waits for the PC to go idle. This starts them immediately (idle wait from Win11Debloat 2026.12).",
         "cat":  "Performance",
         "risk":  "Safe",
         "tags":  [
@@ -282,6 +282,12 @@
                     {
                         "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize",
                         "n":  "StartupDelayInMSec",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize",
+                        "n":  "WaitForIdleState",
                         "v":  0,
                         "t":  "DWord"
                     }
@@ -1851,7 +1857,7 @@
     {
         "id":  "priv-adid",
         "name":  "Disable advertising ID and tailored ads",
-        "desc":  "Turns off the per-user advertising ID (also by policy) and tailored experiences based on diagnostic data.",
+        "desc":  "Turns off the per-user advertising ID (also by policy) and tailored experiences based on diagnostic data. Websites can no longer read your language list to pick local content.",
         "cat":  "Privacy \u0026 Telemetry",
         "risk":  "Safe",
         "tags":  [
@@ -1868,6 +1874,12 @@
                     {
                         "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo",
                         "n":  "DisabledByGroupPolicy",
+                        "v":  1,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Control Panel\\International\\User Profile",
+                        "n":  "HttpAcceptLanguageOptOut",
                         "v":  1,
                         "t":  "DWord"
                     },
@@ -3472,7 +3484,7 @@
     {
         "id":  "ui-classicmenu",
         "name":  "Classic right-click menu (Windows 11)",
-        "desc":  "Brings back the full context menu without \"Show more options\".",
+        "desc":  "Brings back the full context menu without \"Show more options\". Newer Windows 11 builds also need a second registration (from WinUtil and Win11Debloat); it is added only if missing and removed on undo only if Optimaxer added it.",
         "cat":  "Interface \u0026 Explorer",
         "risk":  "Safe",
         "tags":  [
@@ -3505,7 +3517,7 @@
                        "test":  true,
                        "snapshot":  false
                    },
-        "apply_text":  " New-Item -Path \u0027HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32\u0027 -Force -Value \u0027\u0027 | Out-Null; $null "
+        "apply_text":  "\r\n      $newer = \u0027HKCU:\\Software\\Classes\\CLSID\\{51668040-5e31-4023-bbe3-149163bd80f1}\\InprocServer32\u0027\r\n      $madeNewer = -not (Test-Path -LiteralPath $newer)\r\n      New-Item -Path \u0027HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32\u0027 -Force -Value \u0027\u0027 | Out-Null\r\n      if ($madeNewer) { New-Item -Path $newer -Force -Value \u0027\u0027 | Out-Null }\r\n      @{ MadeNewer = $madeNewer }\r\n  "
     },
     {
         "id":  "ui-dark",
@@ -4295,7 +4307,7 @@
                        "test":  true,
                        "snapshot":  false
                    },
-        "apply_text":  "\r\n      $stamp = Get-Date -Format \u0027yyyyMMdd-HHmmss\u0027\r\n      $bags = Join-Path $OptiBackupDir \"shellbags-$stamp.reg\"\r\n      $mru  = Join-Path $OptiBackupDir \"shellbagmru-$stamp.reg\"\r\n      reg.exe export \u0027HKCU\\SOFTWARE\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\u0027 $bags /y 2\u003e\u00261 | Out-Null\r\n      reg.exe export \u0027HKCU\\SOFTWARE\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\u0027 $mru /y 2\u003e\u00261 | Out-Null\r\n      Remove-Item \"$global:SHELLBAGS\\Bags\", \"$global:SHELLBAGS\\BagMRU\" -Recurse -Force -ErrorAction SilentlyContinue\r\n      Set-RegEntry \"$global:SHELLBAGS\\Bags\\AllFolders\\Shell\" \u0027FolderType\u0027 \u0027NotSpecified\u0027 \u0027String\u0027\r\n      @{ Bags = $bags; Mru = $mru }\r\n  "
+        "apply_text":  "\r\n      $stamp = Get-Date -Format \u0027yyyyMMdd-HHmmss\u0027\r\n      $bags = Join-Path $OptiBackupDir \"shellbags-$stamp.reg\"\r\n      $mru  = Join-Path $OptiBackupDir \"shellbagmru-$stamp.reg\"\r\n      # Explorer creates these keys only after a folder view is saved. When one exists it must be backed up before\r\n      # anything is deleted, otherwise undo would have nothing to put back.\r\n      foreach ($pair in @(@(\u0027Bags\u0027, $bags), @(\u0027BagMRU\u0027, $mru))) {\r\n          if (-not (Test-Path -LiteralPath \"$global:SHELLBAGS\\$($pair[0])\")) { continue }\r\n          reg.exe export \"HKCU\\SOFTWARE\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\$($pair[0])\" $pair[1] /y 2\u003e\u00261 | Out-Null\r\n          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $pair[1])) { throw \"could not back up the folder view memory ($($pair[0])); nothing was changed\" }\r\n      }\r\n      Remove-Item \"$global:SHELLBAGS\\Bags\", \"$global:SHELLBAGS\\BagMRU\" -Recurse -Force -ErrorAction SilentlyContinue\r\n      Set-RegEntry \"$global:SHELLBAGS\\Bags\\AllFolders\\Shell\" \u0027FolderType\u0027 \u0027NotSpecified\u0027 \u0027String\u0027\r\n      @{ Bags = $bags; Mru = $mru }\r\n  "
     },
     {
         "id":  "perf-maintenance",
@@ -5624,7 +5636,7 @@
     {
         "id":  "ai-recall",
         "name":  "Turn off Recall and AI data analysis",
-        "desc":  "Policy blocks Recall snapshots and AI data analysis for you and the machine; the Recall Windows feature is switched off where it exists (Copilot+ PCs).",
+        "desc":  "Policy blocks Recall snapshots and AI data analysis for you and the machine, and unpins Recall from the taskbar; the Recall Windows feature is switched off where it exists (Copilot+ PCs).",
         "cat":  "AI \u0026 Copilot",
         "risk":  "Safe",
         "tags":  [
@@ -5655,6 +5667,12 @@
                         "p":  "HKCU:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
                         "n":  "DisableAIDataAnalysis",
                         "v":  1,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+                        "n":  "RecallPin",
+                        "v":  0,
                         "t":  "DWord"
                     }
                 ],
@@ -5744,7 +5762,7 @@
     {
         "id":  "ai-copilot-button",
         "name":  "Hide Copilot button and block Copilot policy",
-        "desc":  "Removes the Copilot taskbar button and sets the TurnOffWindowsCopilot policy for the user and the machine.",
+        "desc":  "Removes the Copilot taskbar button, pin, companion and nudges, hides \"Ask Copilot\" in the right-click menu, and sets the TurnOffWindowsCopilot policy for the user and the machine (Win11Debloat 2026.12).",
         "cat":  "AI \u0026 Copilot",
         "risk":  "Safe",
         "tags":  [
@@ -5759,6 +5777,30 @@
                         "n":  "ShowCopilotButton",
                         "v":  0,
                         "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+                        "n":  "CopilotPWAPin",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+                        "n":  "TaskbarCompanion",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+                        "n":  "ShowCopilotNudges",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked",
+                        "n":  "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}",
+                        "v":  "",
+                        "t":  "String"
                     },
                     {
                         "p":  "HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
@@ -5937,6 +5979,24 @@
                     {
                         "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
                         "n":  "NewTabPageBingChatEnabled",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                        "n":  "BuiltInAIAPIsEnabled",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                        "n":  "AIGenThemesEnabled",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                        "n":  "ShareBrowsingHistoryWithCopilotSearchAllowed",
                         "v":  0,
                         "t":  "DWord"
                     }
@@ -8495,6 +8555,49 @@
         "apply_text":  ""
     },
     {
+        "id":  "debloat-coinstallers",
+        "name":  "Block vendor setup apps during driver installs",
+        "desc":  "Adapted from Win11Debloat 2026.12: device co-installers (the vendor setup programs some drivers start when hardware is plugged in) no longer run. The driver itself still installs. Some mice, printers and audio devices then need their app installed by hand.",
+        "cat":  "Debloat",
+        "risk":  "Moderate",
+        "tags":  [
+                     "optin"
+                 ],
+        "reg":  [
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Device Installer",
+                        "n":  "DisableCoInstallers",
+                        "v":  1,
+                        "t":  "DWord"
+                    }
+                ],
+        "svc":  [
+
+                ],
+        "task":  [
+
+                 ],
+        "restart":  false,
+        "explorer":  false,
+        "desktop_only":  false,
+        "ssd_only":  false,
+        "vendor":  "",
+        "svc_tol":  1,
+        "min_ram":  0,
+        "need":  [
+
+                 ],
+        "conflict":  "",
+        "retired":  "",
+        "script":  {
+                       "apply":  false,
+                       "undo":  false,
+                       "test":  false,
+                       "snapshot":  false
+                   },
+        "apply_text":  ""
+    },
+    {
         "id":  "debloat-settings365",
         "name":  "Remove Microsoft 365 and account promos from Settings",
         "desc":  "Hides the consumer account-state banners and offers in the Settings app.",
@@ -8541,7 +8644,7 @@
     {
         "id":  "debloat-suggestions2",
         "name":  "Turn off remaining Windows suggestions and nag toasts",
-        "desc":  "The rest of the Win11Debloat suggestions list: Start tips, account notifications, OneDrive ads, backup reminders, suggested toasts and Phone Link nags.",
+        "desc":  "The rest of the Win11Debloat suggestions list: Start tips, suggested websites in Start, account notifications, OneDrive ads, backup reminders, suggested toasts, Phone Link nags, suggested apps in Share, the Get Started app and the Microsoft 365 Copilot setup screen.",
         "cat":  "Debloat",
         "risk":  "Safe",
         "tags":  [
@@ -8555,6 +8658,30 @@
                         "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
                         "n":  "SubscribedContent-353698Enabled",
                         "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\CDP",
+                        "n":  "EnablePromotionalAppsForShare",
+                        "v":  0,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+                        "n":  "DisableCopilotPinScreen",
+                        "v":  1,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+                        "n":  "DisableGetStarted",
+                        "v":  1,
+                        "t":  "DWord"
+                    },
+                    {
+                        "p":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+                        "n":  "HideRecommendedPersonalizedSites",
+                        "v":  1,
                         "t":  "DWord"
                     },
                     {
@@ -10959,7 +11086,7 @@
     {
         "id":  "priv-storesearch",
         "name":  "Hide Microsoft Store suggestions in search",
-        "desc":  "Adapted from Chris Titus Tech WinUtil: denies Everyone write access to the Store recommendation database so Start search stops offering Store apps. Undo removes only that deny entry. Needs the Microsoft Store package for this account.",
+        "desc":  "Adapted from Chris Titus Tech WinUtil: denies Everyone access to the Store catalog databases (store.db and the newer store*.db files) so Start search stops offering Store apps. Undo removes only the deny entries it added. Needs the Microsoft Store package for this account.",
         "cat":  "Privacy \u0026 Telemetry",
         "risk":  "Safe",
         "tags":  [
@@ -10995,7 +11122,7 @@
                        "test":  true,
                        "snapshot":  false
                    },
-        "apply_text":  "\r\n      $db = Join-Path $env:LOCALAPPDATA \u0027Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\u0027\r\n      if (-not (Test-Path -LiteralPath $db)) { throw \u0027Microsoft Store database was not found for this account\u0027 }\r\n      \u0026 icacls.exe $db /deny \u0027*S-1-1-0:F\u0027 | Out-Null\r\n      if ($LASTEXITCODE -ne 0) { throw \"could not update permissions on the Store database (exit $LASTEXITCODE)\" }\r\n      $null\r\n  "
+        "apply_text":  "\r\n      $dir = Join-Path $env:LOCALAPPDATA \u0027Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\u0027\r\n      $dbs = @(Get-ChildItem -LiteralPath $dir -Filter \u0027store*.db\u0027 -File -ErrorAction SilentlyContinue)\r\n      if (-not $dbs) { throw \u0027Microsoft Store database was not found for this account\u0027 }\r\n      $done = @()\r\n      foreach ($db in $dbs) {\r\n          \u0026 icacls.exe $db.FullName /deny \u0027*S-1-1-0:F\u0027 | Out-Null\r\n          if ($LASTEXITCODE -ne 0) {\r\n              foreach ($p in $done) { \u0026 icacls.exe $p /remove:d \u0027*S-1-1-0\u0027 | Out-Null }\r\n              throw \"could not update permissions on $($db.Name) (exit $LASTEXITCODE)\"\r\n          }\r\n          $done += $db.FullName\r\n      }\r\n      @{ Files = $done }\r\n  "
     },
     {
         "id":  "perf-s3",

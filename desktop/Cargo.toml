@@ -1,6 +1,6 @@
 [package]
-name = "orion-store-desktop"
-version = "2.21.2"
+name = "optimaxer-desktop"
+version = "2.22.0"
 edition = "2024"
 
 [build-dependencies]

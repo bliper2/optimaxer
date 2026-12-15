@@ -15,9 +15,9 @@ mod update;
 mod winget;
 mod winget_icons;
 
-/// 1180 x 760 normally; `ORION_SHOTS_SIZE=760x520` tests the minimum layout and `1440x900` tests a wide layout.
+/// 1180 x 760 normally; `OPTIMAXER_SHOTS_SIZE=760x520` tests the minimum layout and `1440x900` tests a wide layout.
 fn window_size() -> [f32; 2] {
-    std::env::var("ORION_SHOTS_SIZE")
+    std::env::var("OPTIMAXER_SHOTS_SIZE")
         .ok()
         .and_then(|v| {
             v.split_once('x')
@@ -43,7 +43,7 @@ fn window_icon() -> egui::IconData {
 fn set_app_user_model_id() {
     #[cfg(windows)]
     {
-        const ID: &str = "Optimaxer.OrionStore";
+        const ID: &str = "Optimaxer.Desktop";
         let wide: Vec<u16> = ID.encode_utf16().chain(std::iter::once(0)).collect();
         unsafe {
             let _ = windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(
@@ -62,17 +62,17 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(window_icon())
-            .with_title("Orion Store + Optimaxer")
+            .with_title("Optimaxer")
             // no system title bar: the app draws its own caption buttons; the screenshot run keeps the frame because wgpu
             // fails to allocate while capturing an undecorated window
-            .with_decorations(std::env::var_os("ORION_SHOTS").is_some())
+            .with_decorations(std::env::var_os("OPTIMAXER_SHOTS").is_some())
             .with_inner_size(window_size())
             .with_min_inner_size([760.0, 520.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "Orion Store",
+        "Optimaxer",
         options,
-        Box::new(|cc| Ok(Box::new(app::OrionApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(app::OptimaxerApp::new(cc)))),
     )
 }

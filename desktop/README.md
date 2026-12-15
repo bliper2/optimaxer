@@ -1,8 +1,8 @@
 <p align="center"><img src="../assets/logo.png" width="96" alt="Optimaxer logo"></p>
 
-# Orion Store + Optimaxer for Windows
+# Optimaxer for Windows (desktop app)
 
-One Windows window, one exe. The Orion app catalog (PC, Android and TV, with search, categories, detail pages and downloads) sits next to Optimaxer's tuning tools: 200 tweaks with undo, services, startup items, a cleaner, DNS and network tools, and maintenance helpers. Written in Rust with eframe/egui.
+One Windows window, one exe. An app catalog (PC, Android and TV, with search, categories, detail pages and downloads) sits next to Optimaxer's tuning tools: 200 tweaks with undo, services, startup items, a cleaner, DNS and network tools, and maintenance helpers. Written in Rust with eframe/egui.
 
 Optimaxer started as a Windows PowerShell and WPF app. Its engine is ported to Rust here, so nothing in this build runs PowerShell except one call that creates a System Restore point.
 
@@ -10,12 +10,16 @@ Optimaxer started as a Windows PowerShell and WPF app. Its engine is ported to R
 
 ```powershell
 cargo build --release
-.\target\release\orion-store-desktop.exe
+.\target\release\optimaxer-desktop.exe
 ```
 
 `cargo test --locked` runs the offline regression suite. Live-system and network tests are ignored by default. One downloads the latest release into a temp folder and checks the update path; another empties this PC's memory caches, so inspect the ignored tests before running them. `cargo clippy --locked --all-targets -- -D warnings` checks all desktop targets.
 
 The exe starts without administrator rights. The Store works as normal. The Optimaxer section can read everything, and shows a banner with a "Restart as administrator" button, because changing HKLM, services or tasks needs elevation.
+
+## Data folder
+
+Settings, the catalog cache, profiles and Optimaxer undo records live in `%LOCALAPPDATA%\OptimaxerDesktop`. Builds up to 2.21 were named "Orion Store + Optimaxer" and used `%LOCALAPPDATA%\OrionStore`. On the first start after the rename that folder is copied into the new one, skipping staged updates. The old folder is never changed or deleted, so you can remove it by hand once the new build works.
 
 ## Design
 
@@ -29,7 +33,7 @@ The app checks GitHub for a newer release when it starts and shows a banner. Not
 
 ## The Store
 
-Unchanged from the original client. It loads `config.json`, `apps.json` and `mirror.json` from GitHub, GitLab, Codeberg and JSDelivr in that order, falls back to a cached copy, then to the catalog embedded in the exe. Downloads run on worker threads with progress and cancel, and file names are sanitized before anything touches the disk. Downloads only start when you press a button. The Downloads panel keeps the current session and the 40 newest completed files across restarts in `%LOCALAPPDATA%\OrionStore\recent-downloads.json`; it labels them as downloads, never installed apps. Clearing finished session rows does not delete the saved history or downloaded files. Failed and cancelled transfers are not saved to recent history.
+Unchanged from the original client. It loads `config.json`, `apps.json` and `mirror.json` from GitHub, GitLab, Codeberg and JSDelivr in that order, falls back to a cached copy, then to the catalog embedded in the exe. Downloads run on worker threads with progress and cancel, and file names are sanitized before anything touches the disk. Downloads only start when you press a button. The Downloads panel keeps the current session and the 40 newest completed files across restarts in `%LOCALAPPDATA%\OptimaxerDesktop\recent-downloads.json`; it labels them as downloads, never installed apps. Clearing finished session rows does not delete the saved history or downloaded files. Failed and cancelled transfers are not saved to recent history.
 
 ## Optimaxer pages
 
@@ -61,15 +65,15 @@ Tools also includes a read-only backup check for the saved tweak-undo state and 
 
 ## How the two halves connect
 
-The Tools page suggests PC apps from the Orion catalog (Utility and Customization) and has buttons that open the Store on those categories. A finished download that is an installer gets a "Restore point + run" button in the Downloads list: Optimaxer creates a restore point first, and only then opens the file. You still decide inside the installer whether to continue.
+The Tools page suggests PC apps from the app catalog (Utility and Customization) and has buttons that open the Store on those categories. A finished download that is an installer gets a "Restore point + run" button in the Downloads list: Optimaxer creates a restore point first, and only then opens the file. You still decide inside the installer whether to continue.
 
-Both halves share the theme, the `Settings` file, the data folder (`%LOCALAPPDATA%\OrionStore`) and the Downloads panel.
+Both halves share the theme, the `Settings` file, the data folder (`%LOCALAPPDATA%\OptimaxerDesktop`) and the Downloads panel.
 
 ## Safety
 
 Every action that changes the system opens a confirmation window first. For tweaks the window lists the exact registry values, services and tasks that will change (a read-only dry run), and offers a restore point. Advanced tweaks are marked in red. One job runs at a time, on a worker thread, so the window stays responsive.
 
-Undo records use the same JSON layout as Optimaxer's `state.json`. On first start an existing `%ProgramData%\Optimaxer\state.json` is imported once into `%LOCALAPPDATA%\OrionStore\optimaxer\state.json`. The original file is never modified.
+Undo records use the same JSON layout as Optimaxer's `state.json`. On first start an existing `%ProgramData%\Optimaxer\state.json` is imported once into `%LOCALAPPDATA%\OptimaxerDesktop\optimaxer\state.json`. The original file is never modified.
 
 Unreadable undo state blocks tweak changes until a valid backup is recovered. Failed undo operations retain their records for retry. Retrying a tweak preserves its first saved originals, and a failed command is reported even when other steps succeeded.
 
@@ -81,11 +85,11 @@ The Startup page shows the latest Windows Diagnostics-Performance Event 100 boot
 
 Diagnostics offers SFC `/verifyonly` and DISM `/Online /Cleanup-Image /ScanHealth`. Both require administrator access, run as explicit read-only scans, and show their exit code and captured command output. A zero exit code means the command completed; Optimaxer does not convert it into a health score or repair files from this page. Repair actions remain in Tools.
 
-System Snapshot saves a local inventory of the Windows build, processor, graphics adapters, logical thread count, physical memory, system-volume capacity and uptime. It compares the two newest captures for inventory and capacity changes; changing runtime readings such as used memory and uptime are not presented as hardware changes. The browser retains the 30 newest captures in `%LOCALAPPDATA%\OrionStore\optimaxer\snapshots.json`. It requires no elevation, changes no system settings and is not a Windows backup or restore point.
+System Snapshot saves a local inventory of the Windows build, processor, graphics adapters, logical thread count, physical memory, system-volume capacity and uptime. It compares the two newest captures for inventory and capacity changes; changing runtime readings such as used memory and uptime are not presented as hardware changes. The browser retains the 30 newest captures in `%LOCALAPPDATA%\OptimaxerDesktop\optimaxer\snapshots.json`. It requires no elevation, changes no system settings and is not a Windows backup or restore point.
 
-The Gaming page shows the current Windows state for the four existing non-opt-in gaming tweaks and lets you review each setting's apply or undo individually. These actions use the existing administrator gate, exact preview, confirmation, saved originals and verification; machine-wide DVR policy and the global fullscreen override remain opt-in in Tweaks. You can also add game executables manually. Per-game graphics choices use the current user's Windows GPU preference registry key; applying one requires an exact preview and confirmation, saves the prior value before writing, preserves other directives, and refuses to overwrite a later value change made outside Optimaxer. Restore puts the exact original registry string back. Game profiles live in `%LOCALAPPDATA%\OrionStore\optimaxer\games.json`. Preference-only JSON presets can be imported or exported for a selected game; they do not carry executable paths or saved Windows values. The page does not scan game libraries, read Game Mode/Game DVR independently of the catalog tweaks, or promise an FPS increase.
+The Gaming page shows the current Windows state for the four existing non-opt-in gaming tweaks and lets you review each setting's apply or undo individually. These actions use the existing administrator gate, exact preview, confirmation, saved originals and verification; machine-wide DVR policy and the global fullscreen override remain opt-in in Tweaks. You can also add game executables manually. Per-game graphics choices use the current user's Windows GPU preference registry key; applying one requires an exact preview and confirmation, saves the prior value before writing, preserves other directives, and refuses to overwrite a later value change made outside Optimaxer. Restore puts the exact original registry string back. Game profiles live in `%LOCALAPPDATA%\OptimaxerDesktop\optimaxer\games.json`. Preference-only JSON presets can be imported or exported for a selected game; they do not carry executable paths or saved Windows values. The page does not scan game libraries, read Game Mode/Game DVR independently of the catalog tweaks, or promise an FPS increase.
 
-The Tweaks page can save up to 20 named selections locally and import or export versioned JSON profiles. Local profiles live at `%LOCALAPPDATA%\OrionStore\profiles.json`. Import selects only known, non-retired, non-opt-in tweaks that fit the current hardware; unavailable or incompatible IDs are skipped with a count. Import never applies changes. Applying a selected profile still requires administrator access, an exact preview and confirmation. Profiles contain tweak IDs only, not Windows settings or backup data. See the [profile format and import rules](../docs/profile-format.md).
+The Tweaks page can save up to 20 named selections locally and import or export versioned JSON profiles. Local profiles live at `%LOCALAPPDATA%\OptimaxerDesktop\profiles.json`. Import selects only known, non-retired, non-opt-in tweaks that fit the current hardware; unavailable or incompatible IDs are skipped with a count. Import never applies changes. Applying a selected profile still requires administrator access, an exact preview and confirmation. Profiles contain tweak IDs only, not Windows settings or backup data. See the [profile format and import rules](../docs/profile-format.md).
 
 Settings can import/export a versioned appearance preset containing theme mode, control style, palette, custom accent and surfaces, reduced-motion preference, and optional custom corner radius. Version 4 adds surfaces; versions 1 through 3 import with default surfaces. Import validates the file and updates only those appearance fields; it does not change Windows settings or other application preferences. Older presets keep the selected style's default corner radius. The schema and validation are implemented in `src/appearance.rs`.
 
@@ -97,7 +101,7 @@ Nothing is downloaded or installed automatically, and Optimaxer never installs d
 
 12 tweaks remain PowerShell-only because they require Appx package control, external downloads, ACL operations, or Windows APIs outside the Rust engine: uninstalling OneDrive, folder type detection, removing the Copilot and AI app packages, uninstalling Edge, blocking Razer and Logitech installers, Opera startup tasks, adapter power settings, telemetry hosts, Loudness Equalization, Store search permissions, and disabling IPv6 (needs adapter-binding cmdlets). "Turn off Recall" applies its registry part and skips the DISM step. Hiding the Settings AI and home pages is supported with exact visibility-policy restoration.
 
-Not in this build at all: Appx debloat, Windows optional features, and the hourly auto clean task. The WinGet page reuses the curated PowerShell package list and supports exact-ID install, upgrade, uninstall and upgrade-all commands in a visible console. Each operation requires confirmation. Optimaxer does not accept source agreements, suppress installer prompts or elevate automatically. Installed status comes from `winget export`; it includes only apps WinGet can match and is not a full installed-software inventory. App icons load on demand from the catalog's curated pack or Simple Icons entry, then GitHub avatar or site favicon fallbacks. Loaded images stay in egui's session cache; missing or blocked icons use the app's initial. Orion Store remains a separate download catalog and does not install downloaded files.
+Not in this build at all: Appx debloat, Windows optional features, and the hourly auto clean task. The WinGet page reuses the curated PowerShell package list and supports exact-ID install, upgrade, uninstall and upgrade-all commands in a visible console. Each operation requires confirmation. Optimaxer does not accept source agreements, suppress installer prompts or elevate automatically. Installed status comes from `winget export`; it includes only apps WinGet can match and is not a full installed-software inventory. App icons load on demand from the catalog's curated pack or Simple Icons entry, then GitHub avatar or site favicon fallbacks. Loaded images stay in egui's session cache; missing or blocked icons use the app's initial. The app catalog remains a separate download catalog and does not install downloaded files.
 
 ## Data tables
 
@@ -109,7 +113,7 @@ powershell -NoProfile -File tools\export-optimaxer.ps1
 
 ## Screenshots
 
-`ORION_SHOTS=<folder>` makes the app walk through its pages, save each one as a PNG of its own window, capture Settings, and exit (22 steps). It uses egui's viewport screenshot, so only the app window is captured. Set `ORION_SHOTS_SIZE=760x520` to check the minimum layout or `1440x900` to check a wide layout; the default is 1180x760. Set `ORION_SHOTS_SIDEBAR_COLLAPSED=true` to capture the Optimaxer icon rail, `ORION_SHOTS_RESTART_REQUIRED=true` to capture the restart reminder, or `ORION_SHOTS_PROFILE_OPEN=true` to expand Profiles on the Tweaks page. WinGet icons load for the catalog screenshot by default; set `ORION_SHOTS_LOAD_ICONS=false` for an offline capture. Screenshot mode never saves these overrides to settings or runs WinGet commands.
+`OPTIMAXER_SHOTS=<folder>` makes the app walk through its pages, save each one as a PNG of its own window, capture Settings, and exit (22 steps). It uses egui's viewport screenshot, so only the app window is captured. Set `OPTIMAXER_SHOTS_SIZE=760x520` to check the minimum layout or `1440x900` to check a wide layout; the default is 1180x760. Set `OPTIMAXER_SHOTS_SIDEBAR_COLLAPSED=true` to capture the Optimaxer icon rail, `OPTIMAXER_SHOTS_RESTART_REQUIRED=true` to capture the restart reminder, or `OPTIMAXER_SHOTS_PROFILE_OPEN=true` to expand Profiles on the Tweaks page. WinGet icons load for the catalog screenshot by default; set `OPTIMAXER_SHOTS_LOAD_ICONS=false` for an offline capture. Screenshot mode never saves these overrides to settings or runs WinGet commands.
 
 ## License
 

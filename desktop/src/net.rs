@@ -95,12 +95,52 @@ pub fn embedded() -> Catalog {
     }
 }
 
+/// `%LOCALAPPDATA%\OptimaxerDesktop`. Not inside `%LOCALAPPDATA%\Optimaxer`: the PowerShell installer replaces that whole
+/// folder on every update.
 pub fn data_dir() -> PathBuf {
-    let d = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("OrionStore");
-    let _ = fs::create_dir_all(&d);
-    d
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+        let d = base.join("OptimaxerDesktop");
+        migrate_legacy_data(&base.join("OrionStore"), &d);
+        let _ = fs::create_dir_all(&d);
+        d
+    })
+    .clone()
+}
+
+/// Builds up to 2.21 kept their data in `%LOCALAPPDATA%\OrionStore`. On the first start after the rename that folder is
+/// copied (never moved) into the new one, so settings, undo records and profiles carry over and the original stays as a
+/// fallback. Staged updates are skipped. Nothing happens when the new folder already exists.
+pub(crate) fn migrate_legacy_data(legacy: &Path, dest: &Path) -> bool {
+    if dest.exists() || !legacy.is_dir() {
+        return false;
+    }
+    let staging = dest.with_extension("migrating");
+    let _ = fs::remove_dir_all(&staging);
+    if copy_tree(legacy, &staging, true).is_err() || fs::rename(&staging, dest).is_err() {
+        let _ = fs::remove_dir_all(&staging);
+        return false;
+    }
+    true
+}
+
+fn copy_tree(from: &Path, to: &Path, top: bool) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() || (top && entry.file_name() == "update") {
+            continue;
+        }
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target, false)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Write via temp file + rename so a crash never leaves a half-written file behind.
@@ -206,7 +246,7 @@ pub struct Settings {
     pub opti_restart_required: bool,
     /// Tweak IDs pinned by the user on the Tweaks page.
     pub opti_tweak_favorites: Vec<String>,
-    /// Orion Store catalog IDs saved by the user.
+    /// App catalog IDs saved by the user.
     pub store_favorites: Vec<String>,
     /// Stable IDs acknowledged in the desktop notification center.
     #[serde(default)]
@@ -254,7 +294,7 @@ impl Default for Settings {
     fn default() -> Self {
         let dir = dirs::download_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("Orion");
+            .join("Optimaxer");
         Self {
             theme: "system".into(),
             download_dir: dir.to_string_lossy().into(),
@@ -609,6 +649,30 @@ fn run_download(
 mod tests {
     use super::*;
 
+    #[test]
+    fn legacy_data_is_copied_once_and_the_original_is_kept() {
+        let root = std::env::temp_dir().join(format!("optimaxer-migrate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let legacy = root.join("OrionStore");
+        let dest = root.join("OptimaxerDesktop");
+        fs::create_dir_all(legacy.join("optimaxer")).unwrap();
+        fs::create_dir_all(legacy.join("update").join("v1")).unwrap();
+        fs::write(legacy.join("settings.json"), b"{}").unwrap();
+        fs::write(legacy.join("optimaxer").join("state.json"), b"[1]").unwrap();
+        fs::write(legacy.join("update").join("v1").join("x.zip"), b"zip").unwrap();
+
+        assert!(migrate_legacy_data(&legacy, &dest));
+        assert_eq!(fs::read(dest.join("optimaxer").join("state.json")).unwrap(), b"[1]");
+        assert!(dest.join("settings.json").is_file());
+        assert!(!dest.join("update").exists());
+        assert!(legacy.join("settings.json").is_file());
+
+        fs::write(dest.join("settings.json"), b"{\"new\":1}").unwrap();
+        assert!(!migrate_legacy_data(&legacy, &dest));
+        assert_eq!(fs::read(dest.join("settings.json")).unwrap(), b"{\"new\":1}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn response_url(response: &'static [u8]) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -638,7 +702,7 @@ mod tests {
 
     #[test]
     fn http_download_saves_complete_bytes_and_cleans_failed_partials() {
-        let root = std::env::temp_dir().join(format!("orion-download-http-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("optimaxer-download-http-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let good = response_url(
             b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\ndownload",
@@ -679,7 +743,7 @@ mod tests {
     #[test]
     fn recent_download_history_persists_deduplicates_and_stays_bounded() {
         let root =
-            std::env::temp_dir().join(format!("orion-recent-downloads-{}", std::process::id()));
+            std::env::temp_dir().join(format!("optimaxer-recent-downloads-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let history = root.join("recent-downloads.json");
@@ -723,7 +787,7 @@ mod tests {
     #[test]
     fn corrupt_recent_history_is_reported_and_preserved() {
         let root = std::env::temp_dir().join(format!(
-            "orion-recent-downloads-corrupt-{}",
+            "optimaxer-recent-downloads-corrupt-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);
@@ -749,7 +813,7 @@ mod tests {
     #[test]
     fn oversized_recent_history_is_rejected_without_replacement() {
         let root = std::env::temp_dir().join(format!(
-            "orion-recent-downloads-large-{}",
+            "optimaxer-recent-downloads-large-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);
@@ -909,7 +973,7 @@ mod tests {
     #[test]
     fn atomic_settings_write_reports_replace_failure_and_removes_temp_file() {
         let root =
-            std::env::temp_dir().join(format!("orion-settings-write-{}", std::process::id()));
+            std::env::temp_dir().join(format!("optimaxer-settings-write-{}", std::process::id()));
         let target = root.join("settings.json");
         fs::create_dir_all(&target).unwrap();
 
@@ -978,7 +1042,7 @@ mod tests {
     #[test]
     fn downloads_reserve_distinct_files_and_keep_existing_partials() {
         let dir =
-            std::env::temp_dir().join(format!("orion-download-reserve-{}", std::process::id()));
+            std::env::temp_dir().join(format!("optimaxer-download-reserve-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("setup.exe.part"), b"unfinished").unwrap();
         let (target_a, part_a, file_a) = reserve_download(&dir, "setup.exe").unwrap();
@@ -993,7 +1057,7 @@ mod tests {
     #[test]
     fn completing_download_never_replaces_an_existing_file() {
         let dir =
-            std::env::temp_dir().join(format!("orion-download-finish-{}", std::process::id()));
+            std::env::temp_dir().join(format!("optimaxer-download-finish-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let (target, part, mut file) = reserve_download(&dir, "setup.exe").unwrap();
         file.write_all(b"download").unwrap();
@@ -1010,7 +1074,7 @@ mod tests {
 
     #[test]
     fn downloads_finish_in_long_windows_paths() {
-        let root = std::env::temp_dir().join(format!("orion-download-long-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("optimaxer-download-long-{}", std::process::id()));
         let dir = root
             .join("nested-folder-".repeat(12))
             .join("nested-folder-".repeat(12));

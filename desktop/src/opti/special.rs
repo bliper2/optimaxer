@@ -150,6 +150,8 @@ pub enum Special {
     CreateKey {
         create: &'static str,
         remove: &'static str,
+        /// More keys created with an empty default value. Each is removed on undo only if it was missing before.
+        extra: &'static [&'static str],
     },
     EventLogs(&'static [&'static str]),
     ReservedStorage,
@@ -688,9 +690,14 @@ impl Special {
             Special::SettingsAiPage | Special::SettingsHomePage => {
                 Some(reg_snapshot(sys, AI_PAGE_KEY, "SettingsPageVisibility"))
             }
-            Special::CreateKey { create, .. } => Some(
-                json!({ "Existed": sys.reg_key_exists(create), "Default": reg_snapshot(sys, create, "") }),
-            ),
+            Special::CreateKey { create, extra, .. } => Some(json!({
+                "Existed": sys.reg_key_exists(create),
+                "Default": reg_snapshot(sys, create, ""),
+                "Extra": extra
+                    .iter()
+                    .map(|k| json!({ "Key": k, "Existed": sys.reg_key_exists(k) }))
+                    .collect::<Vec<_>>(),
+            })),
             Special::Hibernate => {
                 let enabled = match sys.reg_get(POWER_KEY, "HibernateEnabled") {
                     Some(RegData::Dword(value)) => value != 0,
@@ -1103,10 +1110,16 @@ impl Special {
                 self.apply_snapshot(ctx, &snap, log)?;
                 Ok(snap)
             }
-            Special::CreateKey { create, .. } => {
+            Special::CreateKey { create, extra, .. } => {
                 sys.reg_create_key(create)?;
                 // the classic-menu key needs an empty default value to take effect
                 sys.reg_set(create, "", &RegData::Str(String::new()))?;
+                for key in extra.iter() {
+                    if !sys.reg_key_exists(key) {
+                        sys.reg_create_key(key)?;
+                        sys.reg_set(key, "", &RegData::Str(String::new()))?;
+                    }
+                }
                 Ok(Value::Null)
             }
             Special::ReservedStorage => {
@@ -1458,7 +1471,18 @@ impl Special {
                 }
                 reg_restore(sys, AI_PAGE_KEY, "SettingsPageVisibility", data)?;
             }
-            Special::CreateKey { create, remove } => {
+            Special::CreateKey {
+                create,
+                remove,
+                extra,
+            } => {
+                // records made before `extra` existed carry no "Extra" list, so those keys are left alone
+                for saved in data["Extra"].as_array().into_iter().flatten() {
+                    let key = saved["Key"].as_str().unwrap_or_default();
+                    if saved["Existed"].as_bool() == Some(false) && extra.contains(&key) {
+                        sys.reg_delete_key(key)?;
+                    }
+                }
                 if let Some(existed) = data["Existed"].as_bool() {
                     if existed {
                         reg_restore(sys, create, "", &data["Default"])?;
@@ -1616,10 +1640,13 @@ pub fn special_for(id: &str) -> Option<Special> {
         "ui-classicmenu" => Special::CreateKey {
             create: r"HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32",
             remove: r"HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
+            // newer Windows 11 builds also need this registration (WinUtil 26.12, Win11Debloat 2026.12)
+            extra: &[r"HKCU:\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32"],
         },
         "ui-netwizard" => Special::CreateKey {
             create: r"HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff",
             remove: r"HKLM:\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff",
+            extra: &[],
         },
         "perf-sleepstudy" => Special::EventLogs(&SLEEP_LOGS),
         "sto-reserved" => Special::ReservedStorage,
@@ -2152,6 +2179,38 @@ mod tests {
             2
         );
         assert!(!sys.ran("DisableDeleteNotify ReFS"));
+    }
+
+    #[test]
+    fn newer_classic_menu_registration_is_removed_only_when_optimaxer_added_it() {
+        let newer =
+            r"HKCU:\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32";
+        let special = special_for("ui-classicmenu").unwrap();
+        let dir = PathBuf::new();
+
+        let sys = FakeSystem::default();
+        let c = ctx(&sys, &dir);
+        let snap = special.snapshot(&c).unwrap().unwrap();
+        special.apply_snapshot(&c, &snap, &mut |_| {}).unwrap();
+        assert!(sys.reg_key_exists(newer));
+        special.undo(&c, &snap, &mut |_| {}).unwrap();
+        assert!(!sys.reg_key_exists(newer));
+
+        let sys = FakeSystem::default();
+        sys.put(newer, "", RegData::Str("someone else's".into()));
+        let c = ctx(&sys, &dir);
+        let snap = special.snapshot(&c).unwrap().unwrap();
+        special.apply_snapshot(&c, &snap, &mut |_| {}).unwrap();
+        special.undo(&c, &snap, &mut |_| {}).unwrap();
+        assert_eq!(
+            sys.reg_get(newer, ""),
+            Some(RegData::Str("someone else's".into()))
+        );
+
+        // an undo record written before the newer registration existed must not delete it
+        let legacy = json!({ "Existed": false, "Default": Value::Null });
+        special.undo(&c, &legacy, &mut |_| {}).unwrap();
+        assert!(sys.reg_key_exists(newer));
     }
 
     #[test]

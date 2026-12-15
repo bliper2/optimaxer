@@ -15,9 +15,12 @@ use std::time::{Duration, Instant};
 
 const REPO: &str = "bliper2/optimaxer";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
-const ASSET_PREFIX: &str = "OrionStore-Optimaxer-desktop-v";
+const ASSET_PREFIX: &str = "Optimaxer-desktop-v";
+/// Releases up to 2.21 used these names. Still accepted so a build can update across the rename.
+const LEGACY_ASSET_PREFIX: &str = "OrionStore-Optimaxer-desktop-v";
 const ASSET_SUFFIX: &str = "-win-x64.zip";
-const EXE_NAME: &str = "orion-store-desktop.exe";
+const EXE_NAME: &str = "optimaxer-desktop.exe";
+const LEGACY_EXE_NAME: &str = "orion-store-desktop.exe";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,14 +65,21 @@ pub fn parse_release(v: &Value) -> Result<Release, String> {
         .ok_or("the release has no tag")?
         .to_string();
     let version = parse_version(&tag).ok_or_else(|| format!("unreadable version tag {tag}"))?;
-    let asset = v["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let assets: Vec<&Value> = v["assets"].as_array().into_iter().flatten().collect();
+    let asset = assets
+        .iter()
+        .copied()
         .find(|a| {
             a["name"]
                 .as_str()
                 .is_some_and(|n| n.starts_with(ASSET_PREFIX) && n.ends_with(ASSET_SUFFIX))
+        })
+        .or_else(|| {
+            assets.iter().copied().find(|a| {
+                a["name"].as_str().is_some_and(|n| {
+                    n.starts_with(LEGACY_ASSET_PREFIX) && n.ends_with(ASSET_SUFFIX)
+                })
+            })
         })
         .ok_or("this release has no desktop download")?;
     Ok(Release {
@@ -103,7 +113,7 @@ pub fn latest() -> Result<Release, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let mut resp = agent()
         .get(&url)
-        .header("User-Agent", "OrionStore-Optimaxer-Updater")
+        .header("User-Agent", "Optimaxer-Updater")
         .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| format!("could not reach GitHub ({e})"))?;
@@ -149,7 +159,7 @@ pub fn download(
     let zip = stage_dir(rel).join(rel.url.rsplit('/').next().unwrap_or("update.zip"));
     let mut resp = agent()
         .get(&rel.url)
-        .header("User-Agent", "OrionStore-Optimaxer-Updater")
+        .header("User-Agent", "Optimaxer-Updater")
         .call()
         .map_err(|e| format!("download failed ({e})"))?;
     let total = resp
@@ -235,7 +245,11 @@ pub fn extract(zip: &Path, dest: &Path) -> Result<PathBuf, String> {
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    let exe = dest.join(EXE_NAME);
+    let exe = [EXE_NAME, LEGACY_EXE_NAME]
+        .iter()
+        .map(|name| dest.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| dest.join(EXE_NAME));
     looks_like_exe(&exe)?;
     Ok(exe)
 }
@@ -352,9 +366,21 @@ mod tests {
             "body": "Notes here",
             "assets": [
                 { "name": "Optimaxer-v9.9.9.zip", "browser_download_url": "https://x/ps.zip", "digest": "sha256:aa", "size": 10 },
-                { "name": "OrionStore-Optimaxer-desktop-v9.9.9-win-x64.zip", "browser_download_url": "https://x/desktop.zip", "digest": digest, "size": 6_000_000 }
+                { "name": "Optimaxer-desktop-v9.9.9-win-x64.zip", "browser_download_url": "https://x/desktop.zip", "digest": digest, "size": 6_000_000 }
             ]
         })
+    }
+
+    #[test]
+    fn a_release_with_only_the_pre_rename_asset_name_still_updates() {
+        let v = json!({
+            "tag_name": "v9.9.9",
+            "assets": [
+                { "name": "Optimaxer-v9.9.9.zip", "browser_download_url": "https://x/ps.zip" },
+                { "name": "OrionStore-Optimaxer-desktop-v9.9.9-win-x64.zip", "browser_download_url": "https://x/old.zip" }
+            ]
+        });
+        assert_eq!(parse_release(&v).unwrap().url, "https://x/old.zip");
     }
 
     #[test]

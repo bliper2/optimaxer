@@ -1,8 +1,8 @@
-//! Orion Store grid, detail view and downloads panel.
+//! App catalog grid, detail view and downloads panel.
 
 use super::*;
 
-impl OrionApp {
+impl OptimaxerApp {
     pub(super) fn store_view(&mut self, ctx: &egui::Context, ui: &mut Ui) {
         let t = tokens(ctx);
         theme::paint_glow(ui);
@@ -63,30 +63,37 @@ impl OrionApp {
         let cols = (((avail + GAP) / (300.0 + GAP)).floor() as usize).max(1);
         let w = (avail - GAP * (cols as f32 - 1.0) - 14.0) / cols as f32;
         let rows = self.view.len().div_ceil(cols);
+        let row_h = CARD_H + GAP;
         let mut picked: Option<AppItem> = None;
-        if !self.featured.is_empty() {
-            kit::group_title(ui, "Featured today");
-            ui.spacing_mut().item_spacing = vec2(GAP, GAP);
-            ui.horizontal(|ui| {
-                for app in self.featured.iter().take(cols) {
-                    if app_card(ui, app, w) {
-                        picked = Some(app.clone());
-                    }
-                }
-            });
-            ui.add_space(S1);
-            ui.label(
-                RichText::new("All apps")
-                    .font(FontId::new(T_BODY, semibold()))
-                    .color(t.muted),
-            );
-            ui.add_space(S1);
-        }
+        // Featured apps scroll with the list, so on a short window the grid gets the whole height once you scroll.
+        // Only the rows inside the viewport are laid out; the rest is empty space of the right height.
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show_rows(ui, CARD_H + GAP, rows, |ui, range| {
+            .show_viewport(ui, |ui, viewport| {
                 ui.spacing_mut().item_spacing = vec2(GAP, GAP);
-                for r in range {
+                let content_top = ui.max_rect().top();
+                if !self.featured.is_empty() {
+                    kit::group_title(ui, "Featured today");
+                    ui.horizontal(|ui| {
+                        for app in self.featured.iter().take(cols) {
+                            if app_card(ui, app, w) {
+                                picked = Some(app.clone());
+                            }
+                        }
+                    });
+                    ui.add_space(S1);
+                    ui.label(
+                        RichText::new("All apps")
+                            .font(FontId::new(T_BODY, semibold()))
+                            .color(t.muted),
+                    );
+                    ui.add_space(S1);
+                }
+                let grid_top = ui.cursor().top() - content_top;
+                let first = (((viewport.top() - grid_top) / row_h).floor().max(0.0) as usize).min(rows);
+                let last = (((viewport.bottom() - grid_top) / row_h).ceil().max(0.0) as usize).clamp(first, rows);
+                ui.add_space(first as f32 * row_h);
+                for r in first..last {
                     ui.horizontal(|ui| {
                         for app in self.view.iter().skip(r * cols).take(cols) {
                             if app_card(ui, app, w) {
@@ -95,6 +102,7 @@ impl OrionApp {
                         }
                     });
                 }
+                ui.add_space((rows - last) as f32 * row_h);
             });
         if let Some(a) = picked {
             self.open_detail(ctx, a);

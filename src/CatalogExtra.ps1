@@ -61,8 +61,13 @@ T -Id 'perf-foldertype' -Cat $P -Name 'Explorer: stop auto-detecting folder type
       $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
       $bags = Join-Path $OptiBackupDir "shellbags-$stamp.reg"
       $mru  = Join-Path $OptiBackupDir "shellbagmru-$stamp.reg"
-      reg.exe export 'HKCU\SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags' $bags /y 2>&1 | Out-Null
-      reg.exe export 'HKCU\SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU' $mru /y 2>&1 | Out-Null
+      # Explorer creates these keys only after a folder view is saved. When one exists it must be backed up before
+      # anything is deleted, otherwise undo would have nothing to put back.
+      foreach ($pair in @(@('Bags', $bags), @('BagMRU', $mru))) {
+          if (-not (Test-Path -LiteralPath "$global:SHELLBAGS\$($pair[0])")) { continue }
+          reg.exe export "HKCU\SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\$($pair[0])" $pair[1] /y 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $pair[1])) { throw "could not back up the folder view memory ($($pair[0])); nothing was changed" }
+      }
       Remove-Item "$global:SHELLBAGS\Bags", "$global:SHELLBAGS\BagMRU" -Recurse -Force -ErrorAction SilentlyContinue
       Set-RegEntry "$global:SHELLBAGS\Bags\AllFolders\Shell" 'FolderType' 'NotSpecified' 'String'
       @{ Bags = $bags; Mru = $mru }
@@ -210,12 +215,13 @@ $WAI = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI'
 $EDGEP = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
 
 T -Id 'ai-recall' -Cat $AI -Name 'Turn off Recall and AI data analysis' -Tags privacy, max, deai -Restart `
-  -Desc 'Policy blocks Recall snapshots and AI data analysis for you and the machine; the Recall Windows feature is switched off where it exists (Copilot+ PCs).' `
+  -Desc 'Policy blocks Recall snapshots and AI data analysis for you and the machine, and unpins Recall from the taskbar; the Recall Windows feature is switched off where it exists (Copilot+ PCs).' `
   -Reg @(
       Rg $WAI 'DisableAIDataAnalysis' 1
       Rg $WAI 'AllowRecallEnablement' 0
       Rg $WAI 'TurnOffSavingSnapshots' 1
       Rg 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAIDataAnalysis' 1
+      Rg $EXA 'RecallPin' 0
   ) `
   -Apply {
       $f = Get-WindowsOptionalFeature -Online -FeatureName Recall -ErrorAction SilentlyContinue
@@ -232,9 +238,13 @@ T -Id 'ai-clicktodo' -Cat $AI -Name 'Turn off Click to Do and AI search suggesti
   )
 
 T -Id 'ai-copilot-button' -Cat $AI -Name 'Hide Copilot button and block Copilot policy' -Tags safe, privacy, max, deai -Explorer `
-  -Desc 'Removes the Copilot taskbar button and sets the TurnOffWindowsCopilot policy for the user and the machine.' `
+  -Desc 'Removes the Copilot taskbar button, pin, companion and nudges, hides "Ask Copilot" in the right-click menu, and sets the TurnOffWindowsCopilot policy for the user and the machine (Win11Debloat 2026.12).' `
   -Reg @(
       Rg $EXA 'ShowCopilotButton' 0
+      Rg $EXA 'CopilotPWAPin' 0
+      Rg $EXA 'TaskbarCompanion' 0
+      Rg $EXA 'ShowCopilotNudges' 0
+      Rg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked' '{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}' '' 'String'
       Rg 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 1
       Rg "$POL\WindowsCopilot" 'TurnOffWindowsCopilot' 1
   )
@@ -262,6 +272,9 @@ T -Id 'ai-edge' -Cat $AI -Name 'Edge: turn off Copilot sidebar and page context'
       Rg $EDGEP 'ComposeInlineEnabled' 0
       Rg $EDGEP 'GenAILocalFoundationalModelSettings' 1
       Rg $EDGEP 'NewTabPageBingChatEnabled' 0
+      Rg $EDGEP 'BuiltInAIAPIsEnabled' 0
+      Rg $EDGEP 'AIGenThemesEnabled' 0
+      Rg $EDGEP 'ShareBrowsingHistoryWithCopilotSearchAllowed' 0
   )
 
 T -Id 'ai-cloudsearch' -Cat $AI -Name 'Search: no cloud account content or search highlights' -Tags privacy, max, deai `
@@ -755,14 +768,22 @@ T -Id 'debloat-devicemeta' -Cat $D -Name 'Do not auto-download device apps from 
   -Desc 'Windows stops fetching vendor companion apps and icons when you plug in hardware.' `
   -Reg @( Rg "$POL\Device Metadata" 'PreventDeviceMetadataFromNetwork' 1 )
 
+T -Id 'debloat-coinstallers' -Cat $D -Name 'Block vendor setup apps during driver installs' -Tags optin -Risk Moderate `
+  -Desc 'Adapted from Win11Debloat 2026.12: device co-installers (the vendor setup programs some drivers start when hardware is plugged in) no longer run. The driver itself still installs. Some mice, printers and audio devices then need their app installed by hand.' `
+  -Reg @( Rg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer' 'DisableCoInstallers' 1 )
+
 T -Id 'debloat-settings365' -Cat $D -Name 'Remove Microsoft 365 and account promos from Settings' -Tags max, deai `
   -Desc 'Hides the consumer account-state banners and offers in the Settings app.' `
   -Reg @( Rg "$POL\CloudContent" 'DisableConsumerAccountStateContent' 1 )
 
 T -Id 'debloat-suggestions2' -Cat $D -Name 'Turn off remaining Windows suggestions and nag toasts' -Tags safe, privacy, max, deai `
-  -Desc 'The rest of the Win11Debloat suggestions list: Start tips, account notifications, OneDrive ads, backup reminders, suggested toasts and Phone Link nags.' `
+  -Desc 'The rest of the Win11Debloat suggestions list: Start tips, suggested websites in Start, account notifications, OneDrive ads, backup reminders, suggested toasts, Phone Link nags, suggested apps in Share, the Get Started app and the Microsoft 365 Copilot setup screen.' `
   -Reg @(
       Rg $CDM 'SubscribedContent-353698Enabled' 0
+      Rg "$CV\CDP" 'EnablePromotionalAppsForShare' 0
+      Rg "$POL\CloudContent" 'DisableCopilotPinScreen' 1
+      Rg "$POL\CloudContent" 'DisableGetStarted' 1
+      Rg "$POL\Explorer" 'HideRecommendedPersonalizedSites' 1
       Rg $EXA 'Start_IrisRecommendations' 0
       Rg $EXA 'Start_AccountNotifications' 0
       Rg "$CV\SystemSettings\AccountNotifications" 'EnableAccountNotifications' 0
@@ -1172,22 +1193,35 @@ T -Id 'ui-notifcenter' -Cat $I -Name 'Disable the notification center and calend
   -Reg @( Rg 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableNotificationCenter' 1 )
 
 T -Id 'priv-storesearch' -Cat $V -Name 'Hide Microsoft Store suggestions in search' -Tags safe, privacy, max, deai `
-  -Desc 'Adapted from Chris Titus Tech WinUtil: denies Everyone write access to the Store recommendation database so Start search stops offering Store apps. Undo removes only that deny entry. Needs the Microsoft Store package for this account.' `
+  -Desc 'Adapted from Chris Titus Tech WinUtil: denies Everyone access to the Store catalog databases (store.db and the newer store*.db files) so Start search stops offering Store apps. Undo removes only the deny entries it added. Needs the Microsoft Store package for this account.' `
   -Apply {
-      $db = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState\store.db'
-      if (-not (Test-Path -LiteralPath $db)) { throw 'Microsoft Store database was not found for this account' }
-      & icacls.exe $db /deny '*S-1-1-0:F' | Out-Null
-      if ($LASTEXITCODE -ne 0) { throw "could not update permissions on the Store database (exit $LASTEXITCODE)" }
-      $null
+      $dir = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState'
+      $dbs = @(Get-ChildItem -LiteralPath $dir -Filter 'store*.db' -File -ErrorAction SilentlyContinue)
+      if (-not $dbs) { throw 'Microsoft Store database was not found for this account' }
+      $done = @()
+      foreach ($db in $dbs) {
+          & icacls.exe $db.FullName /deny '*S-1-1-0:F' | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+              foreach ($p in $done) { & icacls.exe $p /remove:d '*S-1-1-0' | Out-Null }
+              throw "could not update permissions on $($db.Name) (exit $LASTEXITCODE)"
+          }
+          $done += $db.FullName
+      }
+      @{ Files = $done }
   } `
   -Undo {
-      $db = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState\store.db'
-      if (Test-Path -LiteralPath $db) { & icacls.exe $db /remove:d '*S-1-1-0' | Out-Null }
+      param($d)
+      $dir = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState'
+      # Records from before this change hold no file list; they only ever touched store.db.
+      $files = if ($d -and $d.Files) { @($d.Files) } else { @(Join-Path $dir 'store.db') }
+      foreach ($f in $files) { if (Test-Path -LiteralPath $f) { & icacls.exe $f /remove:d '*S-1-1-0' | Out-Null } }
   } `
   -Test {
-      $db = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState\store.db'
-      if (-not (Test-Path -LiteralPath $db)) { return $false }
-      ((& icacls.exe $db | Out-String) -match 'Everyone:\(DENY\)|Everyone:\(N\)')
+      $dir = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState'
+      $dbs = @(Get-ChildItem -LiteralPath $dir -Filter 'store*.db' -File -ErrorAction SilentlyContinue)
+      if (-not $dbs) { return $false }
+      foreach ($db in $dbs) { if (-not ((& icacls.exe $db.FullName | Out-String) -match 'Everyone:\(DENY\)|Everyone:\(N\)')) { return $false } }
+      $true
   }
 
 T -Id 'perf-s3' -Cat $P -Name 'Prefer classic S3 sleep over Modern Standby' -Tags optin -Risk Advanced -Restart `

@@ -1,4 +1,4 @@
-//! Developer aid: with `ORION_SHOTS=<folder>` set, the app walks through its pages, saves each as a PNG of its own
+//! Developer aid: with `OPTIMAXER_SHOTS=<folder>` set, the app walks through its pages, saves each as a PNG of its own
 //! window (egui's viewport screenshot, never the desktop), and exits. Nothing here runs in normal use.
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ pub struct Shots {
     load_icons: bool,
     navigated: bool,
     requested: bool,
-    /// Capture only these steps (`ORION_SHOTS_ONLY=optimaxer-tweaks,settings`); `None` walks every step.
+    /// Capture only these steps (`OPTIMAXER_SHOTS_ONLY=optimaxer-tweaks,settings`); `None` walks every step.
     only: Option<Vec<String>>,
 }
 
@@ -54,11 +54,11 @@ pub fn page_name(slug: &str) -> String {
 
 impl Shots {
     pub fn from_env() -> Option<Self> {
-        let dir = PathBuf::from(std::env::var_os("ORION_SHOTS")?);
+        let dir = PathBuf::from(std::env::var_os("OPTIMAXER_SHOTS")?);
         std::fs::create_dir_all(&dir).ok()?;
         let load_icons = load_icons_in_screenshot();
         let (tx, rx) = channel();
-        let only = std::env::var("ORION_SHOTS_ONLY").ok().map(|list| {
+        let only = std::env::var("OPTIMAXER_SHOTS_ONLY").ok().map(|list| {
             list.split(',')
                 .map(|name| name.trim().to_owned())
                 .filter(|name| !name.is_empty())
@@ -79,7 +79,7 @@ impl Shots {
         Some(shots)
     }
 
-    /// Moves past steps the `ORION_SHOTS_ONLY` list leaves out.
+    /// Moves past steps the `OPTIMAXER_SHOTS_ONLY` list leaves out.
     fn skip_unwanted(&mut self) {
         if let Some(only) = &self.only {
             while self.idx < STEPS.len() && !only.iter().any(|name| name == STEPS[self.idx].0) {
@@ -151,7 +151,7 @@ impl Shots {
 }
 
 pub fn load_icons_in_screenshot() -> bool {
-    let setting = std::env::var("ORION_SHOTS_LOAD_ICONS").ok();
+    let setting = std::env::var("OPTIMAXER_SHOTS_LOAD_ICONS").ok();
     screenshot_icons_enabled(setting.as_deref())
 }
 

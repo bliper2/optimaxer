@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OrionApp {
+impl OptimaxerApp {
     pub(super) fn toast_view(&self, ctx: &egui::Context) {
         let Some((msg, born)) = &self.toast else {
             return;
@@ -16,7 +16,7 @@ impl OrionApp {
             ((3.6 - age) / 0.3).clamp(0.0, 1.0)
         };
         let a = fade_in.min(fade_out);
-        egui::Area::new(egui::Id::unique("orion-toast"))
+        egui::Area::new(egui::Id::unique("optimaxer-toast"))
             .anchor(
                 egui::Align2::CENTER_BOTTOM,
                 vec2(0.0, -48.0 + (1.0 - fade_in) * 10.0),
@@ -155,13 +155,13 @@ impl OrionApp {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                     }
                     ui.label(
-                        RichText::new("Orion")
+                        RichText::new("Optimaxer")
                             .font(FontId::new(T_DISPLAY - 6.0, semibold()))
                             .color(t.brand_text),
                     );
                     ui.add_space(S4);
                     let mut idx = usize::from(self.section == Section::Optimaxer);
-                    if kit::segmented(ui, &mut idx, &["Store", "Optimaxer"]) {
+                    if kit::segmented(ui, &mut idx, &["Store", "Optimize"]) {
                         self.set_section(
                             ctx,
                             if idx == 1 {
@@ -456,7 +456,7 @@ impl OrionApp {
                 }
                 if self.show_winget {
                     side_title(ui, "Software");
-                    if kit::nav_item(ui, false, "Orion Store", None).clicked() {
+                    if kit::nav_item(ui, false, "App catalog", None).clicked() {
                         self.show_winget = false;
                         self.category = "All".into();
                         self.favorites_only = false;

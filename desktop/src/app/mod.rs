@@ -138,7 +138,7 @@ fn update_notification(state: &UpdateState) -> Option<Notification> {
     }
 }
 
-pub struct OrionApp {
+pub struct OptimaxerApp {
     shots: Option<crate::shots::Shots>,
     section: Section,
     opti: OptiUi,
@@ -222,47 +222,47 @@ fn retain_store_favorites(apps: &mut Vec<AppItem>, favorite_ids: &[String]) {
     apps.retain(|app| favorite_ids.contains(&app.id));
 }
 
-impl OrionApp {
+impl OptimaxerApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         theme::install_fonts(&cc.egui_ctx);
         let mut settings = Settings::load();
         let mut startup_toast = None;
-        if std::env::var_os("ORION_SHOTS").is_some() {
+        if std::env::var_os("OPTIMAXER_SHOTS").is_some() {
             // developer screenshots: nothing below may be written to the user's settings file
             net::READ_ONLY.store(true, std::sync::atomic::Ordering::Relaxed);
-            if let Ok(collapsed) = std::env::var("ORION_SHOTS_SIDEBAR_COLLAPSED") {
+            if let Ok(collapsed) = std::env::var("OPTIMAXER_SHOTS_SIDEBAR_COLLAPSED") {
                 settings.sidebar_collapsed = collapsed.eq_ignore_ascii_case("true");
             }
-            if let Ok(restart_required) = std::env::var("ORION_SHOTS_RESTART_REQUIRED") {
+            if let Ok(restart_required) = std::env::var("OPTIMAXER_SHOTS_RESTART_REQUIRED") {
                 settings.opti_restart_required = restart_required.eq_ignore_ascii_case("true");
                 settings.opti_restart_uptime = crate::opti::sysmon::uptime_secs();
             }
-            if let Ok(t) = std::env::var("ORION_SHOTS_THEME") {
+            if let Ok(t) = std::env::var("OPTIMAXER_SHOTS_THEME") {
                 settings.theme = t;
             }
-            if let Ok(p) = std::env::var("ORION_SHOTS_PLATFORM") {
+            if let Ok(p) = std::env::var("OPTIMAXER_SHOTS_PLATFORM") {
                 settings.platform = p;
             }
-            match std::env::var("ORION_SHOTS_DENSITY").as_deref() {
+            match std::env::var("OPTIMAXER_SHOTS_DENSITY").as_deref() {
                 Ok("compact") => settings.density = theme::Density::Compact,
                 Ok("comfortable") => settings.density = theme::Density::Comfortable,
                 _ => {}
             }
-            match std::env::var("ORION_SHOTS_SCALE").as_deref() {
+            match std::env::var("OPTIMAXER_SHOTS_SCALE").as_deref() {
                 Ok("90") => settings.ui_scale = theme::UiScale::Small,
                 Ok("100") => settings.ui_scale = theme::UiScale::Default,
                 Ok("110") => settings.ui_scale = theme::UiScale::Large,
                 Ok("125") => settings.ui_scale = theme::UiScale::Larger,
                 _ => {}
             }
-            if let Some(palette) = std::env::var("ORION_SHOTS_PALETTE")
+            if let Some(palette) = std::env::var("OPTIMAXER_SHOTS_PALETTE")
                 .ok()
                 .and_then(|key| theme::Palette::from_key(&key))
             {
                 settings.palette = palette;
             }
-            match std::env::var("ORION_SHOTS_STYLE").as_deref() {
+            match std::env::var("OPTIMAXER_SHOTS_STYLE").as_deref() {
                 Ok("classic") => settings.style = theme::Style::Classic,
                 Ok("material") => settings.style = theme::Style::Material,
                 Ok("glass") => settings.style = theme::Style::Glass,
@@ -282,10 +282,10 @@ impl OrionApp {
         let catalog = net::load_cache().unwrap_or_else(net::embedded);
         let rx = spawn_refresh(&cc.egui_ctx);
         let (update_tx, update_rx) = channel();
-        if std::env::var_os("ORION_SHOTS").is_none() {
+        if std::env::var_os("OPTIMAXER_SHOTS").is_none() {
             update::cleanup_old();
         }
-        let auto_check = settings.auto_update && std::env::var_os("ORION_SHOTS").is_none();
+        let auto_check = settings.auto_update && std::env::var_os("OPTIMAXER_SHOTS").is_none();
         let mut app = Self {
             shots: crate::shots::Shots::from_env(),
             section: if settings.section == "Optimaxer" {
@@ -300,8 +300,8 @@ impl OrionApp {
             rx,
             loading: true,
             note: String::new(),
-            query: if std::env::var_os("ORION_SHOTS").is_some() {
-                std::env::var("ORION_SHOTS_QUERY").unwrap_or_default()
+            query: if std::env::var_os("OPTIMAXER_SHOTS").is_some() {
+                std::env::var("OPTIMAXER_SHOTS_QUERY").unwrap_or_default()
             } else {
                 String::new()
             },
@@ -316,7 +316,7 @@ impl OrionApp {
             sel_stream: 0,
             sel_variant: 0,
             downloads: Vec::new(),
-            recent_downloads: if std::env::var_os("ORION_SHOTS").is_none() {
+            recent_downloads: if std::env::var_os("OPTIMAXER_SHOTS").is_none() {
                 match net::load_recent_downloads() {
                     Ok(records) => records,
                     Err(error) => {
@@ -339,7 +339,7 @@ impl OrionApp {
             palette_selected: 0,
             lightbox: None,
             toast: startup_toast,
-            search_id: egui::Id::unique("orion-search"),
+            search_id: egui::Id::unique("optimaxer-search"),
             view_started: 0.0,
             update: UpdateState::Idle,
             update_tx,
@@ -352,7 +352,7 @@ impl OrionApp {
         if auto_check {
             app.start_check(&cc.egui_ctx, false);
         }
-        if std::env::var_os("ORION_SHOTS_FAKE_UPDATE").is_some() {
+        if std::env::var_os("OPTIMAXER_SHOTS_FAKE_UPDATE").is_some() {
             // developer screenshots: show the update banner without a real release
             app.update = UpdateState::Available(Release {
                 version: (9, 9, 9),
@@ -711,7 +711,7 @@ impl OrionApp {
         }
     }
 
-    /// Developer screenshot walk (ORION_SHOTS): each page is rendered to a PNG of this window only.
+    /// Developer screenshot walk (OPTIMAXER_SHOTS): each page is rendered to a PNG of this window only.
     fn drive_shots(&mut self, ctx: &egui::Context) {
         let Some(mut sh) = self.shots.take() else {
             return;
@@ -840,7 +840,22 @@ fn icon(ui: &mut Ui, app: &AppItem, size: f32) {
 fn paint_icon(ui: &mut Ui, app: &AppItem, rect: egui::Rect) {
     let t = tokens(ui.ctx());
     let r = CornerRadius::from(rect.width() * 0.22);
-    if app.icon.is_empty() {
+    // Only draw the image once it has loaded. A missing or broken icon URL would otherwise show egui's warning
+    // triangle, so it gets the same initial-letter tile as an app without an icon.
+    let image = (!app.icon.is_empty()).then(|| {
+        egui::Image::new(app.icon.as_str())
+            .fit_to_exact_size(rect.size())
+            .corner_radius(r)
+    });
+    let ready = image.as_ref().is_some_and(|img| {
+        matches!(
+            img.load_for_size(ui.ctx(), rect.size()),
+            Ok(egui::load::TexturePoll::Ready { .. })
+        )
+    });
+    if let (true, Some(img)) = (ready, image) {
+        img.paint_at(ui, rect);
+    } else {
         ui.painter()
             .rect_filled(rect, r, mix(t.surface2, t.brand, 0.35));
         let letter = app
@@ -857,11 +872,6 @@ fn paint_icon(ui: &mut Ui, app: &AppItem, rect: egui::Rect) {
             FontId::new(rect.width() * 0.45, semibold()),
             t.text,
         );
-    } else {
-        egui::Image::new(app.icon.as_str())
-            .fit_to_exact_size(rect.size())
-            .corner_radius(r)
-            .paint_at(ui, rect);
     }
 }
 
@@ -956,7 +966,7 @@ fn side_title(ui: &mut Ui, text: &str) {
     ui.add_space(S1);
 }
 
-impl eframe::App for OrionApp {
+impl eframe::App for OptimaxerApp {
     fn ui(&mut self, root: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
         let ctx = &ctx;

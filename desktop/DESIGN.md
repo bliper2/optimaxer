@@ -8,7 +8,7 @@ A calm tool surface. Surfaces step in tone instead of being drawn with lines, on
 
 The System palette keeps Optimaxer's indigo `#7478F8` for selection, focus and navigation, with lime `#A3E635` for the one primary action per view. Named palettes use their own restrained accent for selection and primary actions.
 
-The WinGet page shares these tokens and row components. It separates the Orion download catalog from software installation, labels exported package matches as incomplete inventory, and keeps package-manager output in a visible console. Confirmation shows the exact ID-scoped command before launch.
+The WinGet page shares these tokens and row components. It separates the app download catalog from software installation, labels exported package matches as incomplete inventory, and keeps package-manager output in a visible console. Confirmation shows the exact ID-scoped command before launch.
 
 At the 760 px minimum window width, WinGet moves its toolbar below the page introduction and wraps catalog rows so icons, package details and actions stay inside the content area.
 
@@ -87,7 +87,7 @@ Buttons say what happens and use the same words through a flow: "Apply 12 tweaks
 
 ## Screenshots
 
-`ORION_SHOTS=<folder>` writes a PNG of each page from the app's own window. `ORION_SHOTS_THEME=light` renders the light theme. This run never writes to your saved settings.
+`OPTIMAXER_SHOTS=<folder>` writes a PNG of each page from the app's own window. `OPTIMAXER_SHOTS_THEME=light` renders the light theme. This run never writes to your saved settings.
 
 ## Black Box and Tweaks detail levels
 

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OrionApp {
+impl OptimaxerApp {
     pub(super) fn save_settings(&mut self, label: &str) {
         if let Err(error) = self.settings.save_checked() {
             self.toast = Some((format!("{label} was not saved: {error}"), Instant::now()));

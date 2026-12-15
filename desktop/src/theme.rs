@@ -1467,23 +1467,23 @@ pub fn paint_glow(ui: &egui::Ui) {
 }
 
 fn style_id() -> egui::Id {
-    egui::Id::unique("orion-style")
+    egui::Id::unique("optimaxer-style")
 }
 
 fn accent_id() -> egui::Id {
-    egui::Id::unique("orion-accent")
+    egui::Id::unique("optimaxer-accent")
 }
 
 fn palette_id() -> egui::Id {
-    egui::Id::unique("orion-palette")
+    egui::Id::unique("optimaxer-palette")
 }
 
 fn radius_id() -> egui::Id {
-    egui::Id::unique("orion-corner-radius")
+    egui::Id::unique("optimaxer-corner-radius")
 }
 
 fn custom_surfaces_id() -> egui::Id {
-    egui::Id::unique("orion-custom-surfaces")
+    egui::Id::unique("optimaxer-custom-surfaces")
 }
 
 /// Tokens for the running theme.
@@ -1593,7 +1593,7 @@ impl Motion {
 }
 
 fn motion_id() -> egui::Id {
-    egui::Id::unique("orion-reduce-motion")
+    egui::Id::unique("optimaxer-reduce-motion")
 }
 
 pub fn motion(ctx: &egui::Context) -> Motion {
@@ -1605,7 +1605,7 @@ pub fn motion(ctx: &egui::Context) -> Motion {
 }
 
 fn entrance_id() -> egui::Id {
-    egui::Id::unique("orion-entrance")
+    egui::Id::unique("optimaxer-entrance")
 }
 
 /// Starts a page entrance: cards that appear on it fade in one after another from `started`.
