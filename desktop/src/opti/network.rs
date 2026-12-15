@@ -275,11 +275,7 @@ pub fn dns_backup_available() -> bool {
 }
 
 fn dns_backup_path() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("OrionStore")
-        .join("optimaxer")
-        .join("dns-backup.json")
+    crate::net::data_dir().join("optimaxer").join("dns-backup.json")
 }
 
 fn capture_dns(sys: &dyn System, require_doh: bool) -> Result<DnsCapture, String> {

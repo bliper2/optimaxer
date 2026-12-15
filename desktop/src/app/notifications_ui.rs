@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OrionApp {
+impl OptimaxerApp {
     pub(super) fn notifications(&self) -> Vec<Notification> {
         let mut notifications = Vec::new();
         if self.settings.opti_restart_required {

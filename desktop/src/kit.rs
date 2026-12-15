@@ -637,6 +637,35 @@ pub fn check(ui: &mut Ui, checked: bool) {
     }
 }
 
+/// Width for tiles laid out in a wrapping row: as many columns of at least `min_width` as fit, stretched so the row
+/// fills the available width instead of leaving a gap on the right.
+pub fn tile_width(ui: &Ui, min_width: f32) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    let avail = ui.available_width().max(min_width);
+    let cols = ((avail + gap) / (min_width + gap)).floor().max(1.0);
+    ((avail - gap * (cols - 1.0)) / cols).floor()
+}
+
+/// Height a tile of `width` needs so its title and wrapped description are never cut off.
+pub fn tile_height(ui: &Ui, width: f32, title: &str, desc: &str) -> f32 {
+    let title_h = ui
+        .painter()
+        .layout_no_wrap(title.to_string(), FontId::new(T_BODY, semibold()), Color32::WHITE)
+        .size()
+        .y;
+    let desc_h = ui
+        .painter()
+        .layout(
+            desc.to_string(),
+            FontId::proportional(T_SMALL),
+            Color32::WHITE,
+            width - 2.0 * S4,
+        )
+        .size()
+        .y;
+    (S3 + 2.0) + title_h + S1 + desc_h + S3 + 2.0
+}
+
 /// A clickable tile with a title, a wrapped description and an optional right-aligned note.
 pub fn tile(
     ui: &mut Ui,

@@ -54,7 +54,7 @@ pub struct SoftwareUi {
 
 impl SoftwareUi {
     pub fn new() -> Self {
-        let screenshot_mode = std::env::var_os("ORION_SHOTS").is_some();
+        let screenshot_mode = std::env::var_os("OPTIMAXER_SHOTS").is_some();
         let load_icons_in_screenshot = crate::shots::load_icons_in_screenshot();
         let (packages, catalog_error) = match winget::catalog() {
             Ok(packages) => (packages, None),
@@ -691,7 +691,7 @@ impl SoftwareUi {
                         winget::installed_package(&self.installed, &package.id).cloned();
                     let chosen = self.selected.contains(&package.id);
                     kit::row(ui, ("winget-package", &package.id), chosen, |ui| {
-                        ui.horizontal_wrapped(|ui| {
+                        ui.horizontal(|ui| {
                             let mut on = chosen;
                             let tick = ui.add_enabled(
                                 self.can_run_action(),
@@ -732,39 +732,54 @@ impl SoftwareUi {
                                     .color(t.muted),
                                 );
                             });
-                            if let Some(installed) = &installed {
-                                let version = installed
-                                    .version
-                                    .as_deref()
-                                    .unwrap_or("Version not reported");
-                                kit::chip(ui, &format!("Installed · {version}"), Tone::Good);
-                                if kit::secondary(ui, "Upgrade", self.can_run_action()).clicked() {
-                                    requested = Some((Action::Upgrade, package.clone()));
-                                }
-                                if kit::ghost(ui, "Uninstall", self.can_run_action()).clicked() {
-                                    requested = Some((Action::Uninstall, package.clone()));
-                                }
-                            } else {
-                                kit::chip(
-                                    ui,
-                                    if self.has_checked {
-                                        "Not installed"
+                            // status and actions sit in one right-aligned column, so every row lines up whatever
+                            // the package name's length; right-to-left, so they are added last item first
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if !package.website.is_empty()
+                                        && kit::ghost(ui, "Website", true)
+                                            .on_hover_text(&package.website)
+                                            .clicked()
+                                        && let Err(error) = open::that(&package.website)
+                                    {
+                                        open_error = Some(format!(
+                                            "Could not open the publisher website: {error}"
+                                        ));
+                                    }
+                                    if let Some(installed) = &installed {
+                                        let version = installed
+                                            .version
+                                            .as_deref()
+                                            .unwrap_or("Version not reported");
+                                        if kit::ghost(ui, "Uninstall", self.can_run_action())
+                                            .clicked()
+                                        {
+                                            requested = Some((Action::Uninstall, package.clone()));
+                                        }
+                                        if kit::secondary(ui, "Upgrade", self.can_run_action())
+                                            .clicked()
+                                        {
+                                            requested = Some((Action::Upgrade, package.clone()));
+                                        }
+                                        kit::chip(
+                                            ui,
+                                            &format!("Installed · {version}"),
+                                            Tone::Good,
+                                        );
                                     } else {
-                                        "Status unknown"
-                                    },
-                                    Tone::Neutral,
-                                );
-                                if kit::primary(ui, "Install", self.can_run_action()).clicked() {
-                                    requested = Some((Action::Install, package.clone()));
-                                }
-                            }
-                            if !package.website.is_empty()
-                                && kit::ghost(ui, "Project website", true).clicked()
-                                && let Err(error) = open::that(&package.website)
-                            {
-                                open_error =
-                                    Some(format!("Could not open the publisher website: {error}"));
-                            }
+                                        if kit::primary(ui, "Install", self.can_run_action())
+                                            .clicked()
+                                        {
+                                            requested = Some((Action::Install, package.clone()));
+                                        }
+                                        // before the first check there is no status to report, so no chip
+                                        if self.has_checked {
+                                            kit::chip(ui, "Not installed", Tone::Neutral);
+                                        }
+                                    }
+                                },
+                            );
                         });
                     });
                 }

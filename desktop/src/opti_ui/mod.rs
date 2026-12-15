@@ -2756,8 +2756,8 @@ impl OptiUi {
 
     fn profiles_section(&mut self, ui: &mut Ui) {
         let t = tokens(ui.ctx());
-        let screenshot_open = std::env::var_os("ORION_SHOTS").is_some()
-            && std::env::var_os("ORION_SHOTS_PROFILE_OPEN").is_some();
+        let screenshot_open = std::env::var_os("OPTIMAXER_SHOTS").is_some()
+            && std::env::var_os("OPTIMAXER_SHOTS_PROFILE_OPEN").is_some();
         if self.profiles.len() >= 2 {
             if !self
                 .profiles
@@ -2874,15 +2874,8 @@ impl OptiUi {
     // region drawing
     pub fn side_panel(&mut self, ui: &mut Ui, ctx: &egui::Context, collapsed: bool) {
         let t = tokens(ctx);
-        ui.add_space(S3);
-        if !collapsed {
-            ui.label(
-                RichText::new("Optimaxer")
-                    .font(FontId::new(T_SMALL, semibold()))
-                    .color(t.subtle),
-            );
-            ui.add_space(S1);
-        }
+        // the top bar already names the app, so the rail starts with its first group
+        ui.add_space(S1);
         for group in PageGroup::ALL {
             if !collapsed {
                 ui.add_space(S2);

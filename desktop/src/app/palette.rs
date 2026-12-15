@@ -556,7 +556,7 @@ pub(super) fn fuzzy_match_score(query: &[char], text: &str) -> Option<i32> {
     Some(score)
 }
 
-impl OrionApp {
+impl OptimaxerApp {
     pub(super) fn open_command_palette(&mut self) {
         self.palette_query.clear();
         self.palette_selected = 0;

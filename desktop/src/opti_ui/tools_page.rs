@@ -12,7 +12,6 @@ impl OptiUi {
         );
         let idle = self.busy.is_none();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let size = vec2(268.0, 100.0);
             kit::card(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
@@ -43,6 +42,23 @@ impl OptiUi {
                 }
             });
             ui.add_space(S3);
+            let vendor = self.traits.as_ref().map(|tr| tr.vendor.clone()).unwrap_or_default();
+            let url = hw::vendor_url(&vendor);
+            let vendor_desc = match url {
+                Some(_) => format!("Opens the official {vendor} support page in your browser. Optimaxer downloads and installs nothing."),
+                None => "No MSI, Acer or Gigabyte board detected. Open your PC maker's support site instead.".to_string(),
+            };
+            const RESTORE: (&str, &str) = ("Open System Restore", "Roll your PC back to a restore point.");
+            const UNDO_ALL: (&str, &str) = ("Undo all Optimaxer tweaks", "Restores every setting Optimaxer changed to its original value.");
+            // one height for every tile, tall enough for the longest description at this width
+            let width = kit::tile_width(ui, 240.0);
+            let height = tools::TOOLS
+                .iter()
+                .map(|info| (info.title, info.desc))
+                .chain([RESTORE, UNDO_ALL, ("Vendor driver page", vendor_desc.as_str())])
+                .map(|(title, desc)| kit::tile_height(ui, width, title, desc))
+                .fold(84.0_f32, f32::max);
+            let size = vec2(width, height);
             ui.horizontal_wrapped(|ui| {
                 for info in tools::TOOLS.iter() {
                     if kit::tile(ui, size, info.title, info.desc, None, idle, false).clicked() {
@@ -54,26 +70,20 @@ impl OptiUi {
                         }
                     }
                 }
-                if kit::tile(ui, size, "Open System Restore", "Roll your PC back to a restore point.", None, true, false).clicked()
+                if kit::tile(ui, size, RESTORE.0, RESTORE.1, None, true, false).clicked()
                     && let Err(error) = std::process::Command::new("rstrui.exe").spawn() {
                     self.events.push(OptiEvent::Toast(format!("Could not open System Restore: {error}")));
                 }
-                let vendor = self.traits.as_ref().map(|tr| tr.vendor.clone()).unwrap_or_default();
-                let url = hw::vendor_url(&vendor);
-                let (title, desc) = match url {
-                    Some(_) => ("Vendor driver page".to_string(), format!("Opens the official {vendor} support page in your browser. Optimaxer downloads and installs nothing.")),
-                    None => ("Vendor driver page".to_string(), "No MSI, Acer or Gigabyte board detected. Open your PC maker's support site instead.".to_string()),
-                };
-                if kit::tile(ui, size, &title, &desc, None, url.is_some(), false).clicked()
+                if kit::tile(ui, size, "Vendor driver page", &vendor_desc, None, url.is_some(), false).clicked()
                     && let Some(u) = url
                     && let Err(error) = open::that(u) {
                     self.events.push(OptiEvent::Toast(format!("Could not open the driver support page: {error}")));
                 }
-                if kit::tile(ui, size, "Undo all Optimaxer tweaks", "Restores every setting Optimaxer changed to its original value.", None, idle, true).clicked() && self.need_admin() {
+                if kit::tile(ui, size, UNDO_ALL.0, UNDO_ALL.1, None, idle, true).clicked() && self.need_admin() {
                     self.pending = Some(Pending { title: "Undo all tweaks".into(), intro: "Restore every setting changed by Optimaxer to its original value?".into(), lines: vec![], action: Action::UndoAll, restore_option: false, ok_label: "Undo all tweaks".into() });
                 }
             });
-            kit::group_title(ui, "PC tools from the Orion catalog");
+            kit::group_title(ui, "PC tools from the app catalog");
             ui.add(egui::Label::new(RichText::new("Utility and Customization apps for Windows. Downloading stays your decision: open an app, pick a build and press Download.").size(T_SMALL).color(t.muted)).wrap());
             ui.add_space(S2);
             ui.horizontal(|ui| {

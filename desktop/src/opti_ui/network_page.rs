@@ -80,6 +80,11 @@ impl OptiUi {
         }
         kit::group_title(ui, "DNS provider");
         let providers = self.data.dns.clone();
+        let width = kit::tile_width(ui, 240.0);
+        let height = providers
+            .iter()
+            .map(|p| kit::tile_height(ui, width, &p.name, &p.desc))
+            .fold(84.0_f32, f32::max);
         ui.horizontal_wrapped(|ui| {
             for p in providers {
                 let ms = self.bench.iter().find(|b| b.0 == p.name).map(|(_, result)| {
@@ -87,7 +92,7 @@ impl OptiUi {
                     let jitter = result.jitter_ms.map(|m| format!(" · {m:.1} ms jitter")).unwrap_or_default();
                     format!("{average}{jitter} · {}/{}", result.answers, result.attempts)
                 });
-                if kit::tile(ui, vec2(252.0, 84.0), &p.name, &p.desc, ms.as_deref(), idle, false).clicked() && self.need_admin() {
+                if kit::tile(ui, vec2(width, height), &p.name, &p.desc, ms.as_deref(), idle, false).clicked() && self.need_admin() {
                     self.pending = Some(Pending {
                         title: format!("Use {} for DNS", p.name),
                         intro: format!("Set DNS to {} on all active network adapters? Optimaxer saves the current IPv4, IPv6 and affected DNS-over-HTTPS settings first. Changes stop if that backup cannot be read or written.", p.name),
